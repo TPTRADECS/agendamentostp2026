@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TotalPass Trade - Agendamento</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --verde: #26d07c; --roxo: #440099; --rosa: #d62598; --preto: #000000; --cinza: #111111; }
+        * { box-sizing: border-box; }
+        body { background: var(--preto); color: white; font-family: 'Montserrat', sans-serif; margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 20px; }
+        header { width: 100%; background: #0a0a0a; border-bottom: 1px solid #222; padding: 15px 30px; display: flex; align-items: center; position: fixed; top: 0; left: 0; z-index: 1000; }
+        .header-logo { height: 45px; width: auto; }
+        .card { background-color: var(--cinza); padding: 35px; border-radius: 15px; border: 1px solid #222; width: 100%; max-width: 420px; margin-top: 100px; box-shadow: 0 20px 40px rgba(0,0,0,0.8); }
+        h2 { font-size: 24px; font-weight: 900; text-align: center; margin-bottom: 5px; text-transform: uppercase; }
+        .subtitle { text-align: center; color: #ccc; font-size: 13px; margin-bottom: 25px; font-family: 'Poppins', sans-serif; }
+        label { display: block; margin-top: 20px; font-weight: 700; color: var(--verde); font-size: 11px; text-transform: uppercase; }
+        .container-dias { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+        .dia-btn { flex: 1; min-width: 85px; padding: 15px; border: 1px solid #333; background: #0a0a0a; color: #888; font-weight: 900; cursor: pointer; border-radius: 10px; text-transform: uppercase; font-size: 10px; transition: 0.3s; text-align: center;}
+        .dia-btn.selecionado { border-color: var(--verde); color: var(--verde); background: rgba(38, 208, 124, 0.1); outline: 1px solid white; }
+        input, select { width: 100%; padding: 14px; margin-top: 8px; border: 1px solid #333; border-radius: 10px; background: #0a0a0a; color: white; font-family: 'Poppins', sans-serif; outline: none; }
+        .status-vagas { margin-top: 15px; padding: 12px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: 700; display: none; border: 1px dashed var(--rosa); color: var(--rosa); }
+        button#btnConfirmar { width: 100%; background: var(--verde); color: black; padding: 16px; border: none; border-radius: 8px; font-size: 16px; font-weight: 900; margin-top: 30px; cursor: pointer; text-transform: uppercase; transition: 0.3s; }
+        button#btnConfirmar:disabled { background: #333; color: #666; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <header><img src="logo.png" alt="TOTALPASS" class="header-logo"></header>
+    <div class="card">
+        <h2 id="titulo">Carregando...</h2>
+        <p class="subtitle" id="empresaLabel">Sincronizando...</p>
+        <form id="formAgendamento">
+            <input type="text" id="nome" placeholder="Nome Completo" required>
+            <input type="email" id="email" placeholder="E-mail Corporativo" required>
+            <label>Selecione a Data:</label>
+            <div id="containerDias" class="container-dias"></div>
+            <input type="hidden" id="dataSelecionada">
+            <label>Horário:</label>
+            <select id="horario" disabled required><option value="">Escolha o dia primeiro</option></select>
+            <div id="statusVagas" class="status-vagas"></div>
+            <button type="submit" id="btnConfirmar" disabled>Confirmar Reserva</button>
+        </form>
+    </div>
+
+<script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbwT89Ta7v7P1RswCZWWWoIeMGUQwCL8MHja2_R1YjhO_8TcOIfSqPp5voaGpSM1hPjwrg/exec";
+    const urlParams = new URLSearchParams(window.location.search);
+    let empresaID = "config";
+    for (const [key, value] of urlParams.entries()) { if (key.toLowerCase().includes('id')) empresaID = value.toUpperCase(); }
+
+    let CONFIG = {}; let AGENDAMENTOS = [];
+
+    window.onload = async () => {
+        try {
+            const res = await fetch(`${API_URL}?id=${empresaID}`);
+            const dados = await res.json();
+            CONFIG = dados.config; AGENDAMENTOS = dados.agendamentos;
+            document.getElementById('titulo').innerText = CONFIG.titulo;
+            document.getElementById('empresaLabel').innerText = "Unidade: " + CONFIG.empresa;
+            renderizarDias();
+        } catch (e) { document.getElementById('titulo').innerText = "Erro de Conexão"; }
+    };
+
+    function renderizarDias() {
+        const container = document.getElementById('containerDias');
+        CONFIG.datas.forEach(d => {
+            const btn = document.createElement('div');
+            btn.className = 'dia-btn';
+            btn.innerText = d.split(/[-/]/).reverse().slice(0,2).join('/');
+            btn.onclick = () => {
+                document.querySelectorAll('.dia-btn').forEach(b => b.classList.remove('selecionado'));
+                btn.classList.add('selecionado');
+                document.getElementById('dataSelecionada').value = d;
+                montarHorarios(d);
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    function montarHorarios(dia) {
+        const select = document.getElementById('horario');
+        select.disabled = false;
+        select.innerHTML = '<option value="">Escolha o horário</option>';
+        CONFIG.horarios.forEach(h => {
+            const ocupados = AGENDAMENTOS.filter(a => a.dia === dia && a.horario === h).length;
+            if (CONFIG.limite - ocupados > 0) {
+                let opt = document.createElement('option');
+                opt.value = opt.text = h;
+                select.add(opt);
+            }
+        });
+    }
+
+    document.getElementById('horario').onchange = function() {
+        const dia = document.getElementById('dataSelecionada').value;
+        const ocupados = AGENDAMENTOS.filter(a => a.dia === dia && a.horario === this.value).length;
+        const status = document.getElementById('statusVagas');
+        status.style.display = "block";
+        status.innerText = "VAGAS DISPONÍVEIS: " + (CONFIG.limite - ocupados); // Ajuste solicitado
+        document.getElementById('btnConfirmar').disabled = !this.value;
+    };
+
+    document.getElementById('formAgendamento').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnConfirmar');
+        btn.disabled = true; btn.innerText = "GRAVANDO...";
+        const payload = {
+            empresa: empresaID,
+            nome: document.getElementById('nome').value,
+            email: document.getElementById('email').value,
+            dia: document.getElementById('dataSelecionada').value,
+            horario: document.getElementById('horario').value
+        };
+        await fetch(API_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+        alert("AGENDAMENTO REALIZADO!");
+        location.reload();
+    };
+</script>
+</body>
+</html>
